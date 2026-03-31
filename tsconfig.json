@@ -1,0 +1,9 @@
+{
+  "files": [],
+  "references": [
+    { "path": "orgxyz-util" },
+    { "path": "orgxyz-auth" },
+    { "path": "orgxyz-dash" },
+    { "path": "orgxyz-ui" }
+  ]
+}

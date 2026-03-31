@@ -1,0 +1,135 @@
+name: package
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: "Package name (util, auth, dash, ui)"
+        required: true
+        type: string
+      version:
+        description: "Semantic version (MAJOR.MINOR.PATCH)"
+        required: false
+        type: string
+      releaseType:
+        description: "Release type (pull-request, alpha, beta, rc, official)"
+        required: true
+        type: string
+
+jobs:
+  build-and-test:
+    name: "Build @orgxyz/${{ inputs.package }}"
+    runs-on: ubuntu-latest
+    env:
+      PKG_DIR: "orgxyz-${{ inputs.package }}"
+    steps:
+      - name: Validate release type
+        run: |
+          case "${{ inputs.releaseType }}" in
+            pull-request|alpha|beta|rc|official)
+              echo "Valid release type: ${{ inputs.releaseType }}"
+              ;;
+            *)
+              echo "Invalid release type: ${{ inputs.releaseType }}"
+              exit 1
+              ;;
+          esac
+
+      - name: Fail if not main for official release
+        if: github.ref_name != 'main' && inputs.releaseType == 'official'
+        run: |
+          echo "Official releases must be triggered from main."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Validate version
+        if: inputs.releaseType != 'pull-request'
+        id: version
+        working-directory: ${{ env.PKG_DIR }}
+        run: |
+          if ! [[ "${{ inputs.version }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Error: Invalid version '${{ inputs.version }}'. Use MAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          pnpm dlx semver "${{ inputs.version }}"
+
+          PACKAGE_NAME=$(pnpm pkg get name | jq -r .)
+          if pnpm info "${PACKAGE_NAME}" --json 2>/dev/null | jq -e ".versions | index(\"${{ inputs.version }}\")" > /dev/null 2>&1; then
+            echo "Version '${{ inputs.version }}' already published."
+            exit 1
+          fi
+
+          if [ "${{ inputs.releaseType }}" != "official" ]; then
+            COMMIT_HASH=$(git rev-parse --short HEAD)
+            VERSION="${{ inputs.version }}-${{ inputs.releaseType }}.${COMMIT_HASH}"
+          else
+            VERSION="${{ inputs.version }}"
+          fi
+          echo "VERSION=${VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set package version
+        if: inputs.releaseType != 'pull-request'
+        working-directory: ${{ env.PKG_DIR }}
+        run: |
+          pnpm pkg set version="${{ steps.version.outputs.VERSION }}"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Validate package boundaries
+        run: bash scripts/check-package-boundaries.sh --all
+
+      - name: Check for undeclared @orgxyz dependencies
+        run: |
+          for pkg in orgxyz-*/; do
+            IMPORTS=$(grep -rhoP '@orgxyz/\w+' "${pkg}src" 2>/dev/null | sort -u || true)
+            for imp in $IMPORTS; do
+              if ! grep -q "\"${imp}\"" "${pkg}package.json"; then
+                echo "::error::${pkg} imports ${imp} but does not declare it in package.json dependencies"
+                exit 1
+              fi
+            done
+          done
+
+      - name: Lint
+        run: pnpm --filter "@orgxyz/${{ inputs.package }}..." run lint 2>/dev/null || pnpm lint
+
+      - name: Typecheck
+        run: pnpm --filter "@orgxyz/${{ inputs.package }}..." run typecheck
+
+      - name: Test
+        run: pnpm --filter "@orgxyz/${{ inputs.package }}" run test:ci
+
+      - name: Build
+        run: pnpm --filter "@orgxyz/${{ inputs.package }}..." run build
+
+      - name: Validate build output
+        run: pnpm validate
+
+      - name: Publish
+        if: inputs.releaseType != 'pull-request'
+        working-directory: ${{ env.PKG_DIR }}
+        run: |
+          # TODO: Configure JFrog Artifactory publish
+          # Example:
+          #   pnpm publish --no-git-checks --registry https://<artifactory>/api/npm/npm-local/
+          echo "::warning::Publishing is not yet configured. Set up Artifactory integration."
+          echo "Would publish @orgxyz/${{ inputs.package }}@${{ steps.version.outputs.VERSION }}"
+
+      - name: Tag and Release
+        if: inputs.releaseType != 'pull-request'
+        run: |
+          TAG="@orgxyz/${{ inputs.package }}@${{ steps.version.outputs.VERSION }}"
+          echo ${{ github.token }} | gh auth login --hostname github.com --with-token
+          gh release create "${TAG}" --title "${TAG}" --generate-notes

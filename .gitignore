@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+dist
+coverage
+*.tsbuildinfo
+.DS_Store
+*.local
+*.log
+.env
+.env.*
+*.pem
+.idea
+*.suo
+*.sw?

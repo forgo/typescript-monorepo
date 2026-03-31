@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Package to release"
+        type: choice
+        required: true
+        options:
+          - util
+          - auth
+          - dash
+          - ui
+      version:
+        description: "Semantic version (MAJOR.MINOR.PATCH)"
+        required: true
+      releaseType:
+        description: "Release type"
+        type: choice
+        required: true
+        default: "alpha"
+        options:
+          - alpha
+          - beta
+          - rc
+          - official
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/package.yml
+    with:
+      package: ${{ inputs.package }}
+      version: ${{ inputs.version }}
+      releaseType: ${{ inputs.releaseType }}

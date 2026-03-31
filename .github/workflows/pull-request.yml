@@ -1,0 +1,76 @@
+name: Pull Request
+
+on:
+  pull_request:
+    branches: "**"
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      util: ${{ steps.detect.outputs.util }}
+      auth: ${{ steps.detect.outputs.auth }}
+      dash: ${{ steps.detect.outputs.dash }}
+      ui: ${{ steps.detect.outputs.ui }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed packages
+        id: detect
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+
+          CHANGED=$(git diff --name-only "$BASE" "$HEAD")
+
+          # If shared config changed, all packages are affected
+          if echo "$CHANGED" | grep -qE '^(config/|package\.json|pnpm-workspace\.yaml|tsconfig\.json|\.npmrc)'; then
+            echo "util=true" >> "$GITHUB_OUTPUT"
+            echo "auth=true" >> "$GITHUB_OUTPUT"
+            echo "dash=true" >> "$GITHUB_OUTPUT"
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+            echo "Shared config changed — all packages affected"
+            exit 0
+          fi
+
+          for pkg in util auth dash ui; do
+            if echo "$CHANGED" | grep -q "^orgxyz-${pkg}/"; then
+              echo "${pkg}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "${pkg}=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+  validate-util:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.util == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      package: util
+      releaseType: pull-request
+
+  validate-auth:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.auth == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      package: auth
+      releaseType: pull-request
+
+  validate-dash:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.dash == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      package: dash
+      releaseType: pull-request
+
+  validate-ui:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ui == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      package: ui
+      releaseType: pull-request

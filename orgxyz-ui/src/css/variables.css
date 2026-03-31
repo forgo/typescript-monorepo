@@ -1,0 +1,25 @@
+:root {
+  --orgxyz-font-sans: system-ui, -apple-system, sans-serif;
+  --orgxyz-font-mono: ui-monospace, "Cascadia Code", monospace;
+
+  --orgxyz-color-primary: #3b82f6;
+  --orgxyz-color-primary-hover: #2563eb;
+  --orgxyz-color-primary-active: #1d4ed8;
+
+  --orgxyz-color-neutral-50: #fafafa;
+  --orgxyz-color-neutral-100: #f5f5f5;
+  --orgxyz-color-neutral-200: #e5e5e5;
+  --orgxyz-color-neutral-700: #404040;
+  --orgxyz-color-neutral-800: #262626;
+  --orgxyz-color-neutral-900: #171717;
+
+  --orgxyz-radius-sm: 4px;
+  --orgxyz-radius-md: 6px;
+  --orgxyz-radius-lg: 8px;
+
+  --orgxyz-spacing-xs: 4px;
+  --orgxyz-spacing-sm: 8px;
+  --orgxyz-spacing-md: 12px;
+  --orgxyz-spacing-lg: 16px;
+  --orgxyz-spacing-xl: 24px;
+}
